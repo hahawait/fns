@@ -1,0 +1,21 @@
+name: fns-bot
+
+services:
+  make_migrations_file:
+    image: fns-bot-image
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: auth-app-migrations-file
+    command: "alembic revision --autogenerate -m 'add consent to account table'"
+    env_file:
+      - ../.env
+    volumes:
+      - ../src:/project/src/
+    networks:
+      - fns_network
+
+networks:
+  fns_network:
+    external: true
+    driver: bridge

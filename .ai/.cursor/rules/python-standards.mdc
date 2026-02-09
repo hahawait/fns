@@ -1,0 +1,185 @@
+---
+description: Стандарты Python кода - типизация, стиль, безопасность
+alwaysApply: true
+---
+
+# Python Standards
+
+## Версия и современные возможности
+
+**Основная версия: Python 3.12+**
+- Используй новый синтаксис type hints (PEP 695 - type statement)
+- Применяй pattern matching где уместно
+- Используй `typing` улучшения (Self, TypedDict, etc.)
+
+**Для легаси проектов:**
+- Проверь версию Python в `pyproject.toml`
+- Адаптируй синтаксис под целевую версию
+
+## Type Hints - ОБЯЗАТЕЛЬНО
+
+```python
+# ✅ ПРАВИЛЬНО - Python 3.12+
+def process_data(items: list[dict[str, int]]) -> dict[str, list[int]]:
+    """Process data with full type annotations."""
+    result: dict[str, list[int]] = {}
+    for item in items:
+        # implementation
+    return result
+
+# ✅ ПРАВИЛЬНО - Generics
+from typing import TypeVar, Generic
+
+T = TypeVar('T')
+
+class Repository(Generic[T]):
+    def get(self, id: int) -> T | None:
+        ...
+
+# ❌ НЕПРАВИЛЬНО - без типов
+def process_data(items):
+    result = {}
+    return result
+```
+
+## Code Style
+
+### Форматирование
+- Используй Black-совместимый стиль
+- f-strings для форматирования строк
+- Trailing commas в многострочных структурах
+
+```python
+# ✅ ПРАВИЛЬНО
+users = [
+    {"name": "Alice", "age": 30},
+    {"name": "Bob", "age": 25},
+]
+
+message = f"User {name} has {count} items"
+
+# ❌ НЕПРАВИЛЬНО
+users = [
+    {"name": "Alice", "age": 30},
+    {"name": "Bob", "age": 25}
+]
+
+message = "User %s has %d items" % (name, count)
+```
+
+### Именование
+- `snake_case` для функций и переменных
+- `PascalCase` для классов
+- `UPPER_CASE` для констант
+- Префикс `_` для приватных методов
+
+## Безопасность
+
+### Обработка секретов
+```python
+# ✅ ПРАВИЛЬНО
+from pydantic_settings import BaseSettings
+
+class Settings(BaseSettings):
+    database_url: str
+    api_key: str
+    
+    class Config:
+        env_file = ".env"
+
+# ❌ НЕПРАВИЛЬНО - хардкод секретов
+API_KEY = "sk-1234567890"
+```
+
+### SQL и инъекции
+```python
+# ✅ ПРАВИЛЬНО - параметризованные запросы
+from sqlalchemy import text
+
+stmt = text("SELECT * FROM users WHERE id = :user_id")
+result = session.execute(stmt, {"user_id": user_id})
+
+# ❌ НЕПРАВИЛЬНО - конкатенация строк
+query = f"SELECT * FROM users WHERE id = {user_id}"
+```
+
+### Валидация входных данных
+```python
+# ✅ ПРАВИЛЬНО - pydantic для валидации
+from pydantic import BaseModel, Field, field_validator
+
+class UserInput(BaseModel):
+    email: str = Field(..., pattern=r'^[\w\.-]+@[\w\.-]+\.\w+$')
+    age: int = Field(..., ge=0, le=150)
+    
+    @field_validator('email')
+    def validate_email(cls, v: str) -> str:
+        # дополнительная валидация
+        return v.lower()
+```
+
+## Обработка ошибок
+
+```python
+# ✅ ПРАВИЛЬНО
+import logging
+
+logger = logging.getLogger(__name__)
+
+class DataProcessingError(Exception):
+    """Custom exception for data processing errors."""
+    pass
+
+async def fetch_user(user_id: int) -> User:
+    try:
+        response = await client.get(f"/users/{user_id}")
+        response.raise_for_status()
+        return User.model_validate(response.json())
+    except httpx.HTTPStatusError as e:
+        logger.error(f"Failed to fetch user {user_id}", exc_info=True)
+        raise DataProcessingError(f"User {user_id} not found") from e
+    except ValidationError as e:
+        logger.error(f"Invalid user data for {user_id}", exc_info=True)
+        raise DataProcessingError("Invalid user data") from e
+
+# ❌ НЕПРАВИЛЬНО
+async def fetch_user(user_id):
+    try:
+        response = await client.get(f"/users/{user_id}")
+        return response.json()
+    except Exception:
+        pass  # Silent failure!
+```
+
+## Performance
+
+### Используй async эффективно
+```python
+# ✅ ПРАВИЛЬНО - параллельные запросы
+import asyncio
+
+async def fetch_all_users(user_ids: list[int]) -> list[User]:
+    tasks = [fetch_user(uid) for uid in user_ids]
+    return await asyncio.gather(*tasks, return_exceptions=True)
+
+# ❌ НЕПРАВИЛЬНО - последовательные запросы
+async def fetch_all_users(user_ids: list[int]) -> list[User]:
+    users = []
+    for uid in user_ids:
+        users.append(await fetch_user(uid))  # Медленно!
+    return users
+```
+
+### Ленивые вычисления
+```python
+# ✅ ПРАВИЛЬНО - генераторы
+def process_large_file(filepath: str) -> Iterator[dict]:
+    with open(filepath) as f:
+        for line in f:
+            yield process_line(line)
+
+# ❌ НЕПРАВИЛЬНО - загрузка всего в память
+def process_large_file(filepath: str) -> list[dict]:
+    with open(filepath) as f:
+        return [process_line(line) for line in f]
+```
