@@ -57,23 +57,21 @@ def format_company_card(c: Counterparty) -> str:
 
 
 def _format_warnings(c: Counterparty) -> list[str]:
-    """Собрать список предупреждений (флаги недостоверности)."""
+    """Собрать список предупреждений (только реальные флаги недостоверности).
+
+    sv_status не показываем — itsoft возвращает шаблонную заглушку
+    без полезной информации ("см. подробности в XML").
+    Статус ликвидации уже отражён в поле «Статус» карточки.
+    """
     warnings: list[str] = []
 
     if c.invalid_address:
-        msg = escape(c.invalid_address_msg) if c.invalid_address_msg else "Недостоверный адрес"
-        warnings.append(f"  ⚠️ <b>Адрес:</b> {msg}")
+        warnings.append("  ⚠️ <b>Недостоверный адрес</b>")
 
     if c.invalid_chief:
-        msg = escape(c.invalid_chief_msg) if c.invalid_chief_msg else "Недостоверный руководитель"
-        warnings.append(f"  ⚠️ <b>Руководитель:</b> {msg}")
+        warnings.append("  ⚠️ <b>Недостоверный руководитель</b>")
 
     if c.invalid_founder:
-        msg = escape(c.invalid_founder_msg) if c.invalid_founder_msg else "Недостоверный учредитель"
-        warnings.append(f"  ⚠️ <b>Учредитель:</b> {msg}")
-
-    if c.sv_status:
-        msg = escape(c.sv_status_msg) if c.sv_status_msg else "Есть сведения о статусе"
-        warnings.append(f"  ⚠️ <b>Статус:</b> {msg}")
+        warnings.append("  ⚠️ <b>Недостоверный учредитель</b>")
 
     return warnings
