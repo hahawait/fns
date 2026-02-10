@@ -6,7 +6,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    container_name: auth-app-migrations
+    container_name: fns-bot-migrate
     command: "alembic upgrade head"
     env_file:
       - ../.env
@@ -15,5 +15,4 @@ services:
 
 networks:
   fns_network:
-    external: true
     driver: bridge

@@ -1,50 +1,147 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report
+- Version change: 1.0.0 → 1.1.0
+- Modified principles:
+  - IV. API-интеграции через Postman → расширен обязательной верификацией эндпоинтов
+- Added sections: нет
+- Removed sections: нет
+- Templates requiring updates:
+  - .specify/templates/plan-template.md — ✅ совместим
+  - .specify/templates/spec-template.md — ✅ совместим
+  - .specify/templates/tasks-template.md — ✅ совместим
+- Follow-up TODOs: нет
+-->
+
+# FNS Bot Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Чистая слоистая архитектура
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+Проект ДОЛЖЕН следовать слоистой архитектуре с чётким разделением ответственности:
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+- **`domain/`** — сущности, value objects, исключения. Не зависит ни от чего, кроме стандартной библиотеки и Pydantic.
+- **`infra/`** — реализация работы с внешним миром: HTTP-клиенты (`clients/`), база данных (`db/`), репозитории (`repositories/`). Зависит от domain.
+- **`logic/`** — бизнес-логика и DI-провайдеры (Dishka). Связывает domain и infra.
+- **`app/`** — точка входа, Telegram-хэндлеры (aiogram). Зависит от logic.
+- **`config.py`** — конфигурация через pydantic-settings, единственный источник настроек.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+Зависимости ДОЛЖНЫ идти строго сверху вниз: `app → logic → infra → domain`. Обратные зависимости ЗАПРЕЩЕНЫ.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+Новый код ДОЛЖЕН размещаться в соответствующем слое. При сомнениях — ближе к domain.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+### II. Строгая типизация и валидация
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+- Все функции и методы ДОЛЖНЫ иметь полные type hints (аргументы и возвращаемое значение).
+- Используется синтаксис Python 3.12+: `list[str]`, `dict[str, int]`, `X | None` вместо `Optional[X]`.
+- Входные данные от пользователей и внешних API ДОЛЖНЫ валидироваться через Pydantic-модели.
+- Pydantic v2 API: `model_validate()`, `model_dump()`, `field_validator`. Использование v1 API ЗАПРЕЩЕНО.
+- `dataclass` — для инфраструктурных объектов без валидации (клиенты, репозитории, конфиг).
+- `BaseModel` (Pydantic) — для DTO, схем ответов API, пользовательского ввода.
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+### III. Async-First
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+- Весь I/O-код ДОЛЖЕН быть асинхронным (`async/await`).
+- Для параллельных запросов ДОЛЖЕН использоваться `asyncio.gather()` или `TaskGroup`.
+- Синхронные блокирующие вызовы в async-контексте ЗАПРЕЩЕНЫ.
+- Сессии SQLAlchemy и aiohttp ДОЛЖНЫ управляться через контекстные менеджеры (`async with`).
+- Dishka ДОЛЖЕН управлять жизненным циклом зависимостей (Scope.APP для синглтонов, Scope.REQUEST для сессий).
+
+### IV. API-интеграции через Postman (NON-NEGOTIABLE)
+
+Писать код интеграции с внешним API без предварительной верификации ЗАПРЕЩЕНО.
+
+**Обязательный порядок для КАЖДОГО эндпоинта:**
+
+1. **Найти коллекцию** — через Postman MCP (`getCollection`) в workspace `pets`, environment `tg_bot_fns`.
+2. **Проверить существование эндпоинта** — выполнить реальный запрос через `runCollection`. Если запрос не добавлен в коллекцию — сначала добавить.
+3. **Верифицировать ответ** — убедиться что:
+   - Эндпоинт реально существует и доступен (HTTP 200 или ожидаемый статус).
+   - Структура ответа соответствует документации в `docs/api/{сервис}/{эндпоинт}.md`.
+   - Все нужные поля присутствуют в ответе и имеют ожидаемые типы данных.
+4. **Только после успешной верификации** — писать код интеграции.
+5. Если эндпоинт не работает, вернул неожиданную структуру или ошибку — **ОСТАНОВИТЬСЯ** и сообщить пользователю. Не писать код на основе предположений.
+
+**Дополнительные требования:**
+
+- Описание полей ответов ДОЛЖНО храниться в `docs/api/{сервис}/{эндпоинт}.md`.
+- Переменные окружения в коде ДОЛЖНЫ совпадать с именами в Postman environment.
+- API-ключи и URL брать из Postman environment (`getEnvironment`), не спрашивать у пользователя.
+- API-клиенты ДОЛЖНЫ наследоваться от `APIClient` (`infra/clients/base/cli.py`).
+- При обновлении интеграции — повторить верификацию: запустить запрос, проверить ответ, только потом менять код.
+
+### V. Безопасность и секреты
+
+- Секреты (API-ключи, токены, пароли) НИКОГДА не хардкодятся. Только через `.env` и `pydantic-settings`.
+- `.env` файлы ДОЛЖНЫ быть в `.gitignore`. Шаблон — в `.env.example`.
+- SQL-запросы ДОЛЖНЫ использовать параметризацию (SQLAlchemy ORM или `text()` с параметрами). Конкатенация строк ЗАПРЕЩЕНА.
+- Пользовательский ввод из Telegram ДОЛЖЕН проходить валидацию перед обработкой.
+
+### VI. Простота (KISS / YAGNI)
+
+- Не добавлять абстракции, паттерны или зависимости «на будущее».
+- Каждый новый слой абстракции ДОЛЖЕН быть обоснован текущей, а не гипотетической потребностью.
+- Предпочитать стандартную библиотеку Python, если она решает задачу.
+- Новая зависимость ДОЛЖНА быть проверена через Context7 MCP перед добавлением.
+- При наличии более простого решения — выбирать его.
+
+### VII. Документация API
+
+- Каждый интегрируемый внешний API ДОЛЖЕН быть задокументирован в `docs/api/{сервис}/`.
+- Документация ДОЛЖНА содержать: endpoint URL, параметры запроса, структуру ответа с описанием полей.
+- Перед написанием кода интеграции — ОБЯЗАТЕЛЬНО прочитать документацию в `docs/api/`.
+- При изменении API — сначала обновить документацию и Postman-коллекцию, потом код.
+
+## Технологический стек
+
+Фиксированный стек проекта. Замена компонентов требует обоснования и обновления конституции.
+
+| Компонент | Технология | Версия |
+|-----------|-----------|--------|
+| Язык | Python | 3.14 |
+| Пакетный менеджер | uv | latest |
+| Telegram-фреймворк | aiogram | 3.24+ |
+| HTTP-клиент | aiohttp | 3.13+ |
+| ORM | SQLAlchemy (async) | 2.0+ |
+| Драйвер БД | asyncpg | 0.31+ |
+| Миграции | Alembic | 1.18+ |
+| DI-контейнер | Dishka | 1.7+ |
+| Валидация | Pydantic | 2.12+ |
+| Конфигурация | pydantic-settings | 2.12+ |
+| Планировщик | APScheduler | 3.11+ |
+| Линтер | ruff (pre-commit) | latest |
+| Тесты | pytest + pytest-asyncio | latest |
+| Контейнеризация | Docker + docker-compose | latest |
+| СУБД | PostgreSQL | latest |
+
+## Рабочий процесс
+
+### Перед началом любой задачи
+
+1. Изучить существующий код и паттерны в релевантных модулях.
+2. Проверить актуальную документацию библиотек через **Context7 MCP** — обязательно для aiogram, SQLAlchemy, Pydantic, Dishka.
+3. Если задача связана с внешним API — сначала прочитать `docs/api/` и проверить Postman-коллекцию.
+
+### При написании кода
+
+1. Следовать стилю существующей кодовой базы: `dataclass` для инфраструктуры, `BaseModel` для DTO.
+2. Именование: `snake_case` (функции, переменные), `PascalCase` (классы), `UPPER_CASE` (константы).
+3. Формат: Black-совместимый, f-strings, trailing commas в многострочных структурах.
+4. Обработка ошибок: кастомные исключения в `domain/exceptions/`, логирование через `logging.getLogger(__name__)`.
+5. Зависимости добавлять через `uv add`.
+
+### При работе с БД
+
+1. Модели ORM наследуются от `BaseORM` (`infra/db/postgresql/models/base.py`).
+2. Репозитории наследуются от `BaseSQLAlchemyRepository` (`infra/repositories/base/base.py`).
+3. Миграции создаются через `make revision`, применяются через `make migrate`.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- Конституция — главный управляющий документ проекта. Весь новый код ДОЛЖЕН соответствовать её принципам.
+- Изменения конституции требуют: документирования причины, обновления версии, проверки совместимости с шаблонами.
+- Версионирование: MAJOR — удаление/переопределение принципов, MINOR — новые принципы/секции, PATCH — уточнения формулировок.
+- При конфликте между конституцией и другими документами — конституция имеет приоритет.
+- Complexity ДОЛЖНА быть обоснована. Если решение можно упростить без потери функциональности — оно ДОЛЖНО быть упрощено.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.1.0 | **Ratified**: 2026-02-10 | **Last Amended**: 2026-02-10

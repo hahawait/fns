@@ -34,6 +34,10 @@ class AppConfig(BaseConfig):
         return self.app_mode == "LOCAL"
 
 
+class BotConfig(BaseConfig):
+    bot_token: str
+
+
 class PGConfig(BaseConfig):
     pg_host: str
     pg_port: int
@@ -51,6 +55,7 @@ class PGConfig(BaseConfig):
 @dataclass
 class Config:
     app: AppConfig
+    bot: BotConfig
     pg: PGConfig
 
 
@@ -58,5 +63,6 @@ class Config:
 def get_config() -> Config:
     return Config(
         app=AppConfig(),
+        bot=BotConfig(),
         pg=PGConfig(),
     )

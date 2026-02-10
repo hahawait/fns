@@ -6,8 +6,8 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    container_name: auth-app-migrations-file
-    command: "alembic revision --autogenerate -m 'add consent to account table'"
+    container_name: fns-bot-revision
+    command: "alembic revision --autogenerate -m 'init_users_checks'"
     env_file:
       - ../.env
     volumes:
@@ -17,5 +17,4 @@ services:
 
 networks:
   fns_network:
-    external: true
     driver: bridge

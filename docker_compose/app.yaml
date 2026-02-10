@@ -6,10 +6,8 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    container_name: auth-app
-    ports:
-      - "8000:8000"
-    command: "uvicorn --factory app.api.main:create_app --reload --host 0.0.0.0 --port 8000"
+    container_name: fns-bot
+    command: "python -m app.bot"
     env_file:
       - ../.env
     volumes:
@@ -17,9 +15,33 @@ services:
       - ../pyproject.toml:/project/pyproject.toml
       - ../uv.lock:/project/uv.lock
     networks:
-      - prizma_network
+      - fns_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: fns-postgres
+    environment:
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+      POSTGRES_DB: ${PG_NAME}
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - fns_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER} -d ${PG_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
 
 networks:
-  prizma_network:
-    external: true
+  fns_network:
     driver: bridge
